@@ -1,0 +1,70 @@
+version: "3.9"
+
+# ─────────────────────────────────────────────────────────────────────────────
+#  FRONTEND HOST — 10.160.50.32
+#  Runs: Open WebUI + Nginx (serves the security dashboard)
+#
+#  Proxy (AIRS) is on:  10.160.100.167:8080
+#  Ollama is on:        10.160.24.247:11434
+#
+#  Deploy:
+#    cp .env.frontend .env
+#    docker compose -f docker-compose.frontend.yml up -d
+# ─────────────────────────────────────────────────────────────────────────────
+
+services:
+
+  # ── Open WebUI ──────────────────────────────────────────────────────────────
+  # Routed through the AIRS proxy on the backend host — NOT direct to Ollama
+  open-webui:
+    image: ghcr.io/open-webui/open-webui:main
+    container_name: open-webui
+    restart: unless-stopped
+    ports:
+      - "3000:8080"
+    environment:
+      # All Ollama traffic goes through the AIRS security proxy
+      OLLAMA_BASE_URL: http://10.160.100.167:8080
+      # Disable built-in auth for demo; enable for production
+      WEBUI_AUTH: "false"
+    volumes:
+      - open-webui-data:/app/backend/data
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:8080/"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 20s
+    logging:
+      driver: "json-file"
+      options:
+        max-size: "50m"
+        max-file: "5"
+
+  # ── Security Dashboard (served by Nginx) ────────────────────────────────────
+  # Static HTML file served at port 80
+  # Nginx also reverse-proxies /api/* to the AIRS proxy for cleaner URLs
+  dashboard:
+    image: nginx:alpine
+    container_name: airs-dashboard
+    restart: unless-stopped
+    ports:
+      - "80:80"
+    volumes:
+      - ./dashboard:/usr/share/nginx/html:ro
+      - ./nginx.conf:/etc/nginx/conf.d/default.conf:ro
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost/"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+    logging:
+      driver: "json-file"
+      options:
+        max-size: "20m"
+        max-file: "3"
+
+volumes:
+  open-webui-data:

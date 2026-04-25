@@ -1,0 +1,36 @@
+version: "3.9"
+
+# ─────────────────────────────────────────────────────────────────────────────
+#  BACKEND HOST — 10.160.100.167
+#  Runs: Prisma AIRS Security Proxy
+#
+#  Ollama is on a separate host: 10.160.24.247:11434
+#  Frontend (Open WebUI + Dashboard) is on: 10.160.50.32
+#
+#  Deploy:
+#    cp .env.backend .env
+#    docker compose -f docker-compose.backend.yml up -d
+# ─────────────────────────────────────────────────────────────────────────────
+
+services:
+
+  airs-proxy:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: airs-proxy
+    restart: unless-stopped
+    ports:
+      - "8080:8080"           # exposes proxy to frontend at 10.160.50.32
+    env_file: .env
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:8080/health"]
+      interval: 15s
+      timeout: 5s
+      retries: 3
+      start_period: 10s
+    logging:
+      driver: "json-file"
+      options:
+        max-size: "50m"
+        max-file: "5"
